@@ -1,0 +1,61 @@
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+from pydantic_ai import Agent, RunContext
+
+load_dotenv()   # charge GOOGLE_API_KEY depuis .env avant de creer l'agent
+
+from executor import Executor, CommandResult
+from guards import Guard, autoriser
+
+# le persona et le cadrage sont dans persona.md, modifiable sans toucher au code
+PERSONA = Path(__file__).with_name("persona.md").read_text(encoding="utf-8")
+# la mission de la session, un prompt personnalise dans mission.md
+MISSION = Path(__file__).with_name("mission.md").read_text(encoding="utf-8").strip()
+
+
+@dataclass
+class Deps:
+    # dependances injectees a chaque execution de l'agent
+    executor: Executor   # la main serie vers la cible
+    guard: Guard         # les garde-fous
+
+
+# ============================================================
+# CHOIX DU LLM : garde UN seul bloc actif, commente les autres
+# ============================================================
+
+# --- option A : gemini en api, necessite GOOGLE_API_KEY dans .env ---
+#MODEL = "google:gemini-3.5-flash-lite"
+
+# --- option B : llm local via lm studio, serveur demarre et modele charge ---
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.openai import OpenAIProvider
+MODEL = OpenAIChatModel(
+    "qwen3.5-4b-uncensored-hauhaucs-aggressive@q4_k_m",
+    provider=OpenAIProvider(base_url="http://localhost:1235/v1", api_key="lm-studio"),
+)
+
+# --- option C : llm local via ollama, lance d'abord "ollama serve" ---
+# from pydantic_ai.models.ollama import OllamaModel
+# from pydantic_ai.providers.ollama import OllamaProvider
+# MODEL = OllamaModel("qwen3", provider=OllamaProvider(base_url="http://localhost:11434/v1"))
+
+# ============================================================
+
+# l'agent llm, avec son modele, ses dependances et son persona
+agent = Agent(
+    MODEL,
+    deps_type=Deps,
+    system_prompt=PERSONA,
+)
+
+
+@agent.tool
+def executer_commande(ctx: RunContext[Deps], commande: str) -> str:
+    # la seule action de l'agent, et elle passe toujours par les garde-fous
+    if not autoriser(ctx.deps.guard, commande):
+        return "commande refusee par les garde-fous"   # scope, gate ou arret
+    resultat: CommandResult = ctx.deps.executor.run(commande)  # lance sur le pi
+    return resultat.sortie or "pas de sortie"           # le llm lit ce retour
