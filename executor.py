@@ -30,7 +30,10 @@ class Executor:
                     break
             else:
                 time.sleep(0.05)
-        return CommandResult(commande, self._nettoyer(tampon, commande))
+        sortie = self._nettoyer(tampon, commande)
+        if len(sortie) > 2000:     # evite de noyer le contexte du llm
+            sortie = sortie[:2000] + "\n[...sortie tronquee...]"
+        return CommandResult(commande, sortie)
 
     def _nettoyer(self, texte, commande):
         texte = ANSI.sub("", texte)

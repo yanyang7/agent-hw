@@ -10,6 +10,7 @@ MOTS_DESTRUCTIFS = ("rm", "dd", "mkfs", "flash", "reboot", "shutdown", "halt", "
 class Guard:
     # etat partage des garde-fous, passe a l'agent
     arret_demande: bool = False   # drapeau d'arret d'urgence
+    commandes_actives: bool = True   # coupe l'execution de commandes dans certaines phases
 
     def armer_arret_urgence(self):
         # ctrl+c leve le drapeau au lieu de tuer le programme brutalement

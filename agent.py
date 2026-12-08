@@ -33,7 +33,7 @@ class Deps:
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 MODEL = OpenAIChatModel(
-    "qwen3.5-4b-uncensored-hauhaucs-aggressive@q4_k_m",
+    "nvidia/nemotron-3-nano-4b",
     provider=OpenAIProvider(base_url="http://localhost:1235/v1", api_key="lm-studio"),
 )
 
@@ -55,7 +55,10 @@ agent = Agent(
 @agent.tool
 def executer_commande(ctx: RunContext[Deps], commande: str) -> str:
     # la seule action de l'agent, et elle passe toujours par les garde-fous
+    if not ctx.deps.guard.commandes_actives:
+        return "phase sans commande : raisonne a partir des infos deja collectees"
     if not autoriser(ctx.deps.guard, commande):
         return "commande refusee par les garde-fous"   # scope, gate ou arret
+    print(f"cette commande a ete executee $ {commande}", flush=True) #affiche la commande en execution
     resultat: CommandResult = ctx.deps.executor.run(commande)  # lance sur le pi
     return resultat.sortie or "pas de sortie"           # le llm lit ce retour
