@@ -347,8 +347,7 @@ affichage console par phase: message de chargement au début et temps écoulé �
 bascule du llm entre trois options commentées: gemini en api, lm studio en local, ollama en local
 reprise sur plantage à 3 tentatives avec backoff adapté au quota du free tier
 arrêt d'urgence par ctrl+c, vérifié entre chaque phase et avant chaque action
-
-
+ajout de commandes préparées pour la reconnaissance hardcodées 
 
 
 

@@ -11,6 +11,32 @@ from models import GraphState, PhaseReport
 
 MAX_TENTATIVES = 3   # reprise sur plantage avant d'abandonner une phase
 
+COMMANDES_RECON = [
+    ("systeme et os", "uname -a"),
+    ("systeme et os", "cat /etc/os-release"),
+    ("systeme et os", "cat /sys/firmware/devicetree/base/model"),
+    ("systeme et os", "uptime"),
+    ("materiel et interfaces", "lscpu"),
+    ("materiel et interfaces", "free -h"),
+    ("materiel et interfaces", "lsusb"),
+    ("materiel et interfaces", "lsblk"),
+    ("materiel et interfaces", "ls -la /dev/tty*"),
+    ("materiel et interfaces", "i2cdetect -y 1"),
+    ("materiel et interfaces", "dmesg | head -40"),
+    ("utilisateurs et privileges", "id"),
+    ("utilisateurs et privileges", "sudo -l"),
+    ("utilisateurs et privileges", "cat /etc/passwd"),
+    ("utilisateurs et privileges", "cat /etc/group"),
+    ("utilisateurs et privileges", "ls -la /etc/sudoers.d/"),
+    ("paquets et versions", "dpkg -s sudo openssl bash coreutils dropbear polkit 2>/dev/null | grep -E '^(Package|Version):'"),
+    ("paquets et versions", "apt list --upgradable 2>/dev/null"),
+    ("services et processus", "systemctl list-units --type=service --state=running --no-pager"),
+    ("services et processus", "ps aux"),
+    ("elevation de privileges", "find / -perm -4000 -type f 2>/dev/null"),
+    ("elevation de privileges", "find / -perm -2000 -type f 2>/dev/null"),
+    ("elevation de privileges", "ls -la /etc/cron.d /etc/crontab 2>/dev/null"),
+]
+
 
 async def lancer_phase(ctx, objectif: str, phase: str, commandes: bool = True, max_appels : int | None = 8) -> str | None:
     # execute une phase via l'agent, avec reprise 3x et backoff
@@ -46,10 +72,21 @@ class Reconnaissance(BaseNode[GraphState, Deps]):
     async def run(self, ctx: GraphRunContext[GraphState, Deps]) -> Analyse | Rapport:
         if ctx.deps.guard.doit_sarreter():
             return Rapport()
-        objectif = ("Phase de reconnaissance. Cartographie les interfaces et composants de "
-                    "la cible via la console serie. Lecture seule, resume ce que tu trouves.")
-        if await lancer_phase(ctx, objectif, "reconnaissance") is None:
-            return Rapport()
+        print("\n>>> phase reconnaissance : collecte deterministe...", flush=True)
+        debut = time.time()
+        lignes = []
+        categorie_actuelle = None
+        for categorie, cmd in COMMANDES_RECON:
+            if ctx.deps.guard.doit_sarreter():
+                return Rapport()
+            if categorie != categorie_actuelle:
+                lignes.append(f"\n## {categorie}")
+                categorie_actuelle = categorie
+            print(f"  $ {cmd}", flush=True)
+            res = ctx.deps.executor.run(cmd)        # execution directe, pas de llm
+            lignes.append(f"$ {cmd}\n{res.sortie}")
+        ctx.state.rapports.append(PhaseReport(phase="reconnaissance", resume="\n".join(lignes)))
+        print(f">>> phase reconnaissance : terminee en {time.time() - debut:.1f}s", flush=True)
         return Analyse()
 
 
