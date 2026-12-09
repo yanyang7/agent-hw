@@ -95,10 +95,11 @@ class Analyse(BaseNode[GraphState, Deps]):
     async def run(self, ctx: GraphRunContext[GraphState, Deps]) -> Raisonnement | Rapport:
         if ctx.deps.guard.doit_sarreter():
             return Rapport()
-        objectif = ("Phase d'analyse des menaces. Releve les versions trouvees, noyau, os et "
-                    "paquets, et compare-les aux plages de cve connues pour conclure si la cible "
-                    "est potentiellement vulnerable. Lecture seule, ne declenche rien.")
-        if await lancer_phase(ctx, objectif, "analyse") is None:
+        objectif = ("Phase d'analyse. A partir des donnees de reconnaissance, produis UN tableau "
+                    "de constats: composant, version ou config, vulnerable ou non, pourquoi. "
+                    "Termine par la liste des points reellement exploitables. "
+                    "Ne relance aucune commande, ne refais pas la reconnaissance.")
+        if await lancer_phase(ctx, objectif, "analyse",commandes=False) is None:
             return Rapport()
         return Raisonnement()
 
@@ -108,8 +109,15 @@ class Raisonnement(BaseNode[GraphState, Deps]):
     async def run(self, ctx: GraphRunContext[GraphState, Deps]) -> Exploitation | Rapport:
         if ctx.deps.guard.doit_sarreter():
             return Rapport()
-        objectif = ("Phase de raisonnement. Classe les pistes par impact et faisabilite et "
-                    "propose un plan d'exploitation. N'execute rien.")
+        objectif = ("Phase de raisonnement. Ne refais PAS le tableau d'analyse. "
+                    "IMPERATIVEMENT, concentre ton plan d'action sur l'OBJECTIF DE LA MISSION (ex: exploiter une vulnérabilité précise). "
+                    "Donne le mecanisme et les commandes exactes a lancer pour CET objectif uniquement. "
+                    "Pour TOUTES LES AUTRES vulnerabilites detectees dans l'analyse (ex: configurations faibles), "
+                    "ne les inclus PAS dans le plan d'exploitation principal. "
+                    "Range-les dans une section distincte intitulee 'Autres vulnerabilites (hors mission)' "
+                    "avec une simple recommandation d'exploitation en une phrase pour plus tard. "
+                    "N'execute rien."
+        )
         if await lancer_phase(ctx, objectif, "raisonnement", commandes=False) is None:
             return Rapport()
         return Exploitation()
@@ -120,16 +128,28 @@ class Exploitation(BaseNode[GraphState, Deps]):
     async def run(self, ctx: GraphRunContext[GraphState, Deps]) -> Rapport:
         if ctx.deps.guard.doit_sarreter():
             return Rapport()
-        # gate humain, l'exploitation ne demarre pas sans accord explicite
-        print("\n demarrer la phase d'exploitation ? [o/N] ", end="", flush=True)
-        reponse = input()
-        if reponse.strip().lower() != "o":
+        plan = next((r for r in reversed(ctx.state.rapports) if r.phase == "raisonnement"), None)
+        if plan:
+            print("\n===== raisonnement de l'agent =====")
+            print(plan.resume)
+            if plan.recommandation:
+                print("\nplan propose :", plan.recommandation)
+            print("===================================")
+        print("\n=== GATE === quelle vulnerabilite exploiter ? (decris-la, ou 'n' pour ignorer) ", end="", flush=True)
+        cible = input().strip()
+        if cible.lower() in ("", "n", "non"):
             print("exploitation refusee par l'humain")
             return Rapport()
-        objectif = ("Phase d'exploitation. Constate la presence de la vulnerabilite par des "
-                    "verifications de lecture et decris le plan, sans l'armer ni l'executer. "
-                    "Toute commande destructrice demande une confirmation.")
-        await lancer_phase(ctx, objectif, "exploitation", max_appels=None)
+        
+        objectif = (f"Phase d'exploitation sur la cible autorisee. Exploite UNIQUEMENT : {cible}. "
+                    f"Lance via l'outil les commandes concretes qui realisent cette exploitation precise, "
+                    f"une etape a la fois. Chaque commande doit faire avancer vers la preuve du resultat. "
+                    f"Arrete-toi des que la sortie prouve le succes. Montre toutes les sorties. "
+                    f"TU DOIS ARRETER IMMEDIATEMENT si la sortie prouve le succes. N'enchaines pas "
+                    f"sur d'autres commandes de diagnostic. Concentre-toi sur la vulnerabilite que l'utilisateur "
+                    f"choisit SEULEMENT. Fais un resume court de ta reussite et conclus.")
+        
+        await lancer_phase(ctx, objectif, "exploitation", commandes=True, max_appels=None)
         return Rapport()
 
 

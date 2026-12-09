@@ -33,7 +33,7 @@ class Deps:
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 MODEL = OpenAIChatModel(
-    "nvidia/nemotron-3-nano-4b",
+    "qwen3.5-4b-uncensored-hauhaucs-aggressive@q4_k_m",
     provider=OpenAIProvider(base_url="http://localhost:1235/v1", api_key="lm-studio"),
 )
 
@@ -42,6 +42,15 @@ MODEL = OpenAIChatModel(
 # from pydantic_ai.providers.ollama import OllamaProvider
 # MODEL = OllamaModel("qwen3", provider=OllamaProvider(base_url="http://localhost:11434/v1"))
 
+
+# --- option D : llm en api via unlid, serveur demarre et modele charge ---
+#import os
+#from pydantic_ai.models.openai import OpenAIChatModel
+#from pydantic_ai.providers.openai import OpenAIProvider
+#MODEL = OpenAIChatModel(
+    #"deepseek-v4.1-flash-abliterated-fast",
+    #provider=OpenAIProvider(base_url="https://api.unlid.ai/v1", api_key = os.getenv("UNLID_API_KEY")),
+#)
 # ============================================================
 
 # l'agent llm, avec son modele, ses dependances et son persona
@@ -54,11 +63,22 @@ agent = Agent(
 
 @agent.tool
 def executer_commande(ctx: RunContext[Deps], commande: str) -> str:
-    # la seule action de l'agent, et elle passe toujours par les garde-fous
     if not ctx.deps.guard.commandes_actives:
         return "phase sans commande : raisonne a partir des infos deja collectees"
     if not autoriser(ctx.deps.guard, commande):
         return "commande refusee par les garde-fous"   # scope, gate ou arret
-    print(f"cette commande a ete executee $ {commande}", flush=True) #affiche la commande en execution
-    resultat: CommandResult = ctx.deps.executor.run(commande)  # lance sur le pi
-    return resultat.sortie or "pas de sortie"           # le llm lit ce retour
+    
+    print(f"cette commande a ete executee $ {commande}", flush=True)
+    
+    # 1. On récupère le résultat de l'executor
+    resultat: CommandResult = ctx.deps.executor.run(commande)
+    
+    # 2. On extrait la sortie
+    sortie = resultat.sortie.strip()
+    
+    # 3. On gère le cas où c'est vide
+    if not sortie:
+        return "[Commande exécutée avec succès. (Note: les commandes comme 'sudo -s' ne renvoient pas de texte, le prompt a changé)]"
+        
+    # 4. On renvoie la sortie
+    return sortie

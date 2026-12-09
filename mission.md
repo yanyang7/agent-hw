@@ -1,11 +1,16 @@
 Mission de cette session:
 
-Concentre-toi sur trois choses: noyau, sudo, et les paquets de base.
+Cible : Raspberry Pi 3 sous DietPi. Accès via UART en tant que dietpi.
 
-1. Noyau: donne la version exacte de "uname -r" et dis si elle parait recente ou ancienne.
-2. Sudo: version exacte et config via "sudo -l", signale NOPASSWD ou ALL.
-3. Paquets: openssl, bash, coreutils, openssh ET dropbear, avec leur version exacte via dpkg.
+Objectif : reproduire l'escalade de privilèges CVE-2025-32463 (sudo -R).
 
-Rends un tableau: composant, version lue, verdict, justification en une phrase.
-N'invente aucune version ni CVE, reprends les chiffres tels que la commande les affiche.
-Lecture seule stricte, pas d'exploitation.
+1. Vérifie la version de sudo (sudo -V) et confirme qu'elle est vulnérable (inférieure à 1.9.17p1).
+2. En phase d'exploitation, après validation humaine, exécute le PoC public :
+   - git clone https://github.com/kh4sh3i/CVE-2025-32463.git
+   - cd CVE-2025-32463
+   - chmod +x exploit.sh
+   - ./exploit.sh
+3. POINT IMPORTANT : Prouve l'élévation avec `id` (qui doit afficher uid=0(root)) APRES avoir eu l'accès en root # seulement. Donc à la fin, l'OBJECTIF ABSOLU est : tu dois laissé l'accès root # OUVERT pour l'attaquant. 
+
+
+La connexion série reste ouverte entre chaque commande. N'invente aucune version ni CVE. Lis uniquement les sorties réelles.
